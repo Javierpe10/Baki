@@ -6,7 +6,7 @@ Hay dos grupos de skills, en sitios distintos:
 
 | Grupo | Dónde están | Quién las usa |
 |---|---|---|
-| **A. Skills de BAKI** (24: 13 generales + 11 founder) | `backend\data\plugin_baki\skills\` | BAKI, cuando le hablas o escribes en su interfaz |
+| **A. Skills de BAKI** (25: 14 generales + 11 founder) | `backend\data\plugin_baki\skills\` | BAKI, cuando le hablas o escribes en su interfaz |
 | **B. Skills de desarrollo** (5) | `.claude\skills\` | Claude Code, cuando trabajamos en el código de BAKI desde VS Code |
 
 **Cómo funciona la activación:**
@@ -33,6 +33,7 @@ Hay dos grupos de skills, en sitios distintos:
 | security-and-hardening | Revisión de seguridad y RGPD antes de entregar | Sí | «Revisa la seguridad de …» |
 | debugging-and-error-recovery | Método para encontrar y arreglar fallos | Sí | «Esto falla: …» |
 | find-skills | Buscar skills nuevas en internet | Sí | «¿Hay alguna skill para …?» |
+| captacion-leads | Sacar dueño, emails y teléfonos de empresas (o de la lista de Sellbird) y pasarlos al CRM | Sí | «Saca los contactos de la lista de Sellbird» |
 
 ---
 
@@ -141,6 +142,19 @@ Hay dos grupos de skills, en sitios distintos:
 - **Activación:** automática con «¿hay una skill para…?», «busca una skill…».
 - **Importante:** BAKI no puede instalar skills por sí mismo. Su carpeta de skills está protegida y el comando de instalación pediría tu aprobación. Lo correcto es pedírmelo en Claude Code, para que revise el contenido antes de añadirla.
 
+### 14. captacion-leads (propia de BAKI)
+- **Función:** convierte una lista de empresas en contactos útiles.
+  1. Parte de la última lista de Sellbird (`Desktop\Sellbird\data\exports\company-register-*.csv`) o busca empresas por sector y ciudad en internet.
+  2. Busca la web oficial de las que no la tienen en la lista.
+  3. Lee la portada y 1 o 2 páginas más (equipo, contacto, aviso legal) para encontrar al **dueño o encargado**.
+  4. Recoge el email: primero el personal del responsable; si no, el general del dominio (`info@`, `centro@`…); si no, el Gmail o Yahoo que publique la propia clínica. **Nunca inventa emails.**
+  5. Apunta el teléfono y las señales de necesidad: sin reserva online, sin web, sin WhatsApp, web abandonada…
+  6. Te enseña una tabla. **Solo si se lo pides**, guarda un CSV o mete los contactos en GoHighLevel: comprueba duplicados y los crea todos de una vez, con una sola aprobación, con etiquetas y una nota del origen de cada dato.
+- **Ejemplos:** «Saca los contactos de las 10 primeras clínicas de la lista de Sellbird» · «Busca 10 clínicas dentales en Chamberí y pásalas al CRM».
+- **Activación:** automática con «saca los contactos», «prepara leads», «pasa la lista de Sellbird al CRM».
+- **Nunca envía mensajes:** solo prepara contactos.
+- **Primera prueba (3 clínicas de Madrid):** encontró al responsable con nombre en las 3 y email en las 3.
+
 ---
 
 ## A2. Skills founder: validar un negocio antes de lanzarlo (Jake Schincariol)
@@ -206,6 +220,6 @@ Claude Code trae además de serie `/code-review`, `/security-review` y `/simplif
 | find-skills | github.com/vercel-labs/skills | MIT |
 | idea-refine, spec-driven-development, planning-and-task-breakdown, security-and-hardening, debugging-and-error-recovery | github.com/addyosmani/agent-skills | MIT |
 | founder-board, founder-competitors, founder-consumer, founder-pricing, founder-offer, founder-cfo, founder-marketing, founder-brand, founder-ops, founder-launch, founder-plan | github.com/jakeschincariol/founder-skill | MIT |
-| proyecto-nuevo, n8n-automatizacion, agente-empresa | Escritas para BAKI | Propias |
+| proyecto-nuevo, n8n-automatizacion, agente-empresa, captacion-leads | Escritas para BAKI | Propias |
 
 El detalle de versiones está en `backend\data\plugin_baki\ORIGEN.md`. Antes de instalarse, se revisó el contenido de todas.

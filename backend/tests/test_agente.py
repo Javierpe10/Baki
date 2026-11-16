@@ -486,4 +486,34 @@ def test_skills_founder_instaladas_y_con_origen():
     founder = [n for n in skills if n.startswith("founder-")]
     assert len(founder) == 11
     assert all(skills[n]["origen"] == "Jake Schincariol" and skills[n]["automatica"] for n in founder)
-    assert len(skills) == 24
+    assert len(skills) == 25
+
+
+# ------------------------------------------------------------- captación: extracción de contactos
+
+def test_extraer_emails_incluye_ocultos_y_descarta_basura():
+    # "info@clinica.es" codificado como Cloudflare (clave 0x42).
+    clave = 0x42
+    oculto = f"{clave:02x}" + "".join(f"{ord(c) ^ clave:02x}" for c in "info@clinica.es")
+    html = (
+        f'<a href="/cdn-cgi/l/email-protection" data-cfemail="{oculto}">[email protected]</a>'
+        '<a href="mailto:Recepcion%40clinica.es?subject=Cita">Escríbenos</a>'
+        'Contacto: clinicamadrid@gmail.com · <img src="logo@2x.png"> · error@sentry.io'
+    )
+    assert web.extraer_emails(html) == ["clinicamadrid@gmail.com", "info@clinica.es", "recepcion@clinica.es"]
+
+
+def test_extraer_telefonos_de_texto_y_enlaces_tel():
+    html = '<a href="tel://0034917020722">Llámanos</a>'
+    assert web.extraer_telefonos(html, "Tel. 915 733 915 · CP 28001") == ["0034917020722", "915 733 915"]
+
+
+def test_paginas_de_contacto_solo_del_mismo_sitio():
+    enlaces = [
+        {"url": "https://clinica.es/equipo", "texto": "Nuestro equipo"},
+        {"url": "https://www.clinica.es/contacto", "texto": "Contacto"},
+        {"url": "https://clinica.es/tratamientos", "texto": "Tratamientos"},
+        {"url": "https://doctoralia.es/contacto", "texto": "Contacto"},
+    ]
+    assert web.paginas_de_contacto(enlaces, "https://clinica.es/") == [
+        "https://clinica.es/equipo", "https://www.clinica.es/contacto"]

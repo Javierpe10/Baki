@@ -10,7 +10,7 @@ from datetime import datetime
 
 from app.agente import config as cfg
 
-SKILLS_PROPIAS = {"proyecto-nuevo", "n8n-automatizacion", "agente-empresa"}
+SKILLS_PROPIAS = {"proyecto-nuevo", "n8n-automatizacion", "agente-empresa", "captacion-leads"}
 ORIGEN = {
     "tdd": "Matt Pocock", "grill-me": "Matt Pocock", "grilling": "Matt Pocock", "codebase-design": "Matt Pocock",
     "find-skills": "Vercel",

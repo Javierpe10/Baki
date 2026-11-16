@@ -118,10 +118,61 @@ async def descargar(url: str) -> tuple[str, str, str]:
         raise ErrorHerramienta("Demasiadas redirecciones.")
 
 
+RE_CFEMAIL = re.compile(r'data-cfemail="([0-9a-fA-F]+)"|/cdn-cgi/l/email-protection#([0-9a-fA-F]+)')
+RE_MAILTO = re.compile(r'mailto:([^"\'?>\s]+)', re.I)
+RE_TELHREF = re.compile(r'href=["\']tel:([^"\'>]+)', re.I)
+RE_EMAIL_BASURA = re.compile(r"\.(png|jpe?g|gif|webp|svg|css|js)$|@(sentry|wixpress|example|domain)\.|^(u00|x22)", re.I)
+RE_PAGINA_CONTACTO = re.compile(
+    r"contact|equipo|team|staff|quienes|qui[eé]nes|nosotros|sobre|about|profesionales|doctor|direcci[oó]n|"
+    r"aviso-legal|legal|cita|reserva", re.I)
+
+
+def _decodificar_cfemail(hexadecimal: str) -> str:
+    """Cloudflare oculta los emails con un XOR de un byte (data-cfemail)."""
+    try:
+        datos = bytes.fromhex(hexadecimal)
+        clave = datos[0]
+        return "".join(chr(b ^ clave) for b in datos[1:])
+    except (ValueError, IndexError):
+        return ""
+
+
+def extraer_emails(html: str) -> list[str]:
+    from urllib.parse import unquote
+
+    encontrados = set(RE_EMAIL.findall(html))
+    for m in RE_MAILTO.findall(html):
+        encontrados.update(RE_EMAIL.findall(unquote(m)))
+    for a, b in RE_CFEMAIL.findall(html):
+        email = _decodificar_cfemail(a or b)
+        if RE_EMAIL.fullmatch(email):
+            encontrados.add(email)
+    return sorted({e.lower() for e in encontrados if not RE_EMAIL_BASURA.search(e)})[:50]
+
+
+def extraer_telefonos(html: str, texto: str) -> list[str]:
+    telefonos = {t.strip() for t in RE_TEL.findall(texto)}
+    telefonos.update(t.strip().lstrip("/") for t in RE_TELHREF.findall(html))
+    return sorted(t for t in telefonos if sum(c.isdigit() for c in t) >= 9)[:30]
+
+
+def paginas_de_contacto(enlaces: list[dict], url_base: str) -> list[str]:
+    """Enlaces del mismo sitio que suelen tener emails, teléfonos o el nombre del responsable."""
+    host = urlparse(url_base).hostname or ""
+    salida = []
+    for e in enlaces:
+        destino = urlparse(e["url"])
+        mismo_sitio = (destino.hostname or "").removeprefix("www.") == host.removeprefix("www.")
+        if mismo_sitio and RE_PAGINA_CONTACTO.search(f"{destino.path} {e.get('texto', '')}") and e["url"] not in salida:
+            salida.append(e["url"])
+    return salida[:10]
+
+
 @herramienta(
     "leer_web",
-    "Descarga una página web y devuelve su título, texto limpio, enlaces y los emails/teléfonos que aparezcan. "
-    "Úsalo para scraping, extraer datos de contacto o revisar webs de clientes y competidores.",
+    "Descarga una página web y devuelve su título, texto limpio, enlaces, los emails (también los ocultos por "
+    "Cloudflare y los mailto) y teléfonos que aparezcan, y las páginas de contacto/equipo del mismo sitio para "
+    "seguir buscando. Úsalo para scraping, extraer datos de contacto o revisar webs de clientes y competidores.",
     esquema({
         "url": s("URL completa http(s)"),
         "max_enlaces": {**I, "description": "Máximo de enlaces a devolver (por defecto 60)"},
@@ -146,7 +197,8 @@ async def leer_web(args):
         "url": url_final,
         "titulo": ext.titulo.strip(),
         "texto": texto[:MAX_TEXTO],
-        "emails": sorted(set(RE_EMAIL.findall(cuerpo)))[:50],
-        "telefonos": sorted({t.strip() for t in RE_TEL.findall(texto)})[:30],
+        "emails": extraer_emails(cuerpo),
+        "telefonos": extraer_telefonos(cuerpo, texto),
+        "paginas_contacto": paginas_de_contacto(enlaces, url_final),
         "enlaces": enlaces[: int(args.get("max_enlaces") or 60)],
     }
