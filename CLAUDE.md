@@ -13,6 +13,9 @@ Asistente personal de Javier, por voz y por texto, en Windows. También construy
   - `config.py`: rutas del proyecto y `baki_config.json`.
   - `contexto.py`: enlace entre las herramientas y la sesión.
   - `panel.py`: datos de solo lectura para la interfaz (skills, conversaciones del SDK, consumo de hoy).
+  - `subidas.py`: archivos adjuntos del chat. `/subir` los guarda en `Documentos\BAKI\Subidos\<año-mes>`; al mensaje se le añade la lista de rutas (`[Archivos adjuntos]`) y el agente los lee con `leer_archivo`.
+  - `lectores.py`: extrae texto e imágenes de cada formato (Office nuevo y antiguo, PDF también escaneado, OpenDocument, correos, imágenes, SQLite, ZIP/RAR/7z…). Reglas: no perder contenido en silencio y no ejecutar nada. El Office antiguo y `vista` usan el Word/Excel/PowerPoint instalado, oculto y con macros prohibidas. Audio y vídeo quedan fuera por decisión de Javier. Un formato nuevo se añade en `FORMATOS`, con su test en `tests/test_adjuntos.py`.
+  - `respaldo.py`: copia de las conversaciones en `backend/data/conversaciones`. Claude Code borra las que llevan 30 días sin usarse; BAKI las copia al arrancar y tras cada turno, y repone las que falten al arrancar, al listar y al reanudar. Para borrar una de verdad hay que quitarla de los dos sitios.
 - `backend/app/agente/herramientas/`: un archivo por área (`archivos`, `sistema`, `web`, `memoria`, `google`, `ghl`, `n8n`, `rutinas`, `programador`). Una herramienta nueva se registra en `herramientas/__init__.py`.
 - `backend/app/integraciones/`: el único sitio que lee secretos (`google_auth`, `ghl_cliente`, `n8n_cliente`, `tts`). Un test lo vigila.
 - `backend/app/secrets_store.py` y `secrets_cli.py`: secretos en el Administrador de credenciales de Windows (`baki:<servicio>:<nombre>`).
@@ -22,7 +25,7 @@ Asistente personal de Javier, por voz y por texto, en Windows. También construy
 - `frontend/src/`: React + Vite, diseño «Command Center».
   - `useBaki.ts`: toda la lógica (WebSocket, voz, aprobaciones, conversaciones, tareas, uso).
   - `App.tsx`: maqueta (cabecera, menú, centro, panel derecho, barra de voz).
-  - `components/`: `Marco.tsx` (cabecera, menú, panel derecho, barra de voz), `Chat.tsx` (chat y compositor multilínea), `Vistas.tsx` (Dashboard, Conversaciones, Tareas, Skills, Conectores), `Markdown.tsx` (render seguro, sin HTML crudo), `Iconos.tsx`.
+  - `components/`: `Marco.tsx` (cabecera, menú, panel derecho, barra de voz), `Chat.tsx` (chat y compositor multilínea con adjuntos: botón, arrastrar y pegar), `Vistas.tsx` (Dashboard, Conversaciones, Tareas, Skills, Conectores), `Markdown.tsx` (render seguro, sin HTML crudo), `Iconos.tsx`.
   - `lib/voz.ts`: STT, TTS y filtro anti-eco. `lib/api.ts`: tipos y llamadas.
   - BAKI solo habla si la orden fue por voz.
 - `knowledge/BAKI Knowledge/`: bóveda de Obsidian (memoria de BAKI).
@@ -33,7 +36,7 @@ Asistente personal de Javier, por voz y por texto, en Windows. También construy
 - `GUIA_SKILLS.md`: qué hace cada skill y cómo se activa. Actualízala al añadir o quitar skills.
 
 ## Comandos (PowerShell)
-- Tests: `cd backend; ..\.venv\Scripts\python.exe -m pytest tests -q` (esperado: 160 passed, 1 skipped)
+- Tests: `cd backend; ..\.venv\Scripts\python.exe -m pytest tests -q` (esperado: 201 passed, 1 skipped)
 - Interfaz: `cd frontend; npm run build; npx eslint src`
 - Arrancar: icono «BAKI» del escritorio o `iniciar_baki.ps1` (backend oculto, logs en `backend/data/baki_*.log`, recompila la interfaz si cambió). Apagar: icono «Apagar BAKI» o `apagar_baki.ps1`. Tras cambiar el backend, apaga y vuelve a arrancar. No uses `--reload`: se cuelga.
 - Los `.ps1` se guardan en UTF-8 con BOM: PowerShell 5.1 rompe las tildes sin él.

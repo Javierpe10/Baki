@@ -460,6 +460,7 @@ def test_renombrar_valida_entrada(monkeypatch):
 
     llamadas = []
     monkeypatch.setattr(panel, "listar_conversaciones", lambda limite=60: [{"id": uid}])
+    monkeypatch.setattr("app.agente.respaldo.sincronizar", lambda: (0, 0))
     import claude_agent_sdk
     monkeypatch.setattr(claude_agent_sdk, "rename_session", lambda sid, t, directory=None: llamadas.append((sid, t)))
     r = c.post(f"/conversaciones/{uid}/renombrar", json={"titulo": "  Clínica   Sonrisa  " + "x" * 200}, headers=h)
@@ -517,3 +518,91 @@ def test_paginas_de_contacto_solo_del_mismo_sitio():
     ]
     assert web.paginas_de_contacto(enlaces, "https://clinica.es/") == [
         "https://clinica.es/equipo", "https://www.clinica.es/contacto"]
+
+# ------------------------------------------------------------- copia de conversaciones
+
+UID = "11111111-2222-3333-4444-555555555555"
+
+
+@pytest.fixture
+def copias(tmp_path, monkeypatch):
+    from app.agente import respaldo
+
+    sdk = tmp_path / "sdk"
+    sdk.mkdir()
+    monkeypatch.setattr(respaldo, "carpeta_sdk", lambda: sdk)
+    monkeypatch.setattr(respaldo, "COPIAS", tmp_path / "copias")
+    return respaldo, sdk, tmp_path / "copias"
+
+
+def test_respaldo_repone_lo_que_borra_claude_code(copias):
+    import shutil
+
+    respaldo, sdk, _ = copias
+    (sdk / f"{UID}.jsonl").write_text("hola\n", encoding="utf-8")
+    (sdk / UID / "subagents").mkdir(parents=True)
+    (sdk / UID / "subagents" / "a.jsonl").write_text("sub\n", encoding="utf-8")
+    fecha = (sdk / f"{UID}.jsonl").stat().st_mtime_ns
+    assert respaldo.sincronizar() == (0, 2)
+    assert respaldo.sincronizar() == (0, 0)
+    shutil.rmtree(sdk)  # Incluso si desaparece la carpeta entera.
+    assert respaldo.reponer() == 2
+    assert (sdk / f"{UID}.jsonl").read_text(encoding="utf-8") == "hola\n"
+    assert (sdk / UID / "subagents" / "a.jsonl").is_file()
+    # Conserva la fecha: la lista de conversaciones no se desordena.
+    assert (sdk / f"{UID}.jsonl").stat().st_mtime_ns == fecha
+
+
+def test_respaldo_actualiza_y_no_pierde_la_version_larga(copias):
+    respaldo, sdk, copia = copias
+    original = sdk / f"{UID}.jsonl"
+    original.write_text("uno\n", encoding="utf-8")
+    respaldo.sincronizar()
+    original.write_text("uno\ndos\n", encoding="utf-8")
+    respaldo.sincronizar()
+    assert (copia / f"{UID}.jsonl").read_text(encoding="utf-8") == "uno\ndos\n"
+    original.write_text("x\n", encoding="utf-8")
+    respaldo.sincronizar()
+    assert (copia / f"{UID}.jsonl.anterior").read_text(encoding="utf-8") == "uno\ndos\n"
+    original.unlink()
+    assert respaldo.reponer() == 1  # El .anterior no se repone como conversación.
+    assert not list(sdk.glob("*.anterior"))
+
+
+def test_respaldo_ignora_archivos_ajenos_y_no_lanza(copias, monkeypatch):
+    respaldo, sdk, copia = copias
+    (sdk / "memory").mkdir()
+    (sdk / "memory" / "nota.md").write_text("x", encoding="utf-8")
+    assert respaldo.sincronizar() == (0, 0)
+    assert not copia.exists()
+
+    def falla():
+        raise RuntimeError("SDK cambiado")
+
+    monkeypatch.setattr(respaldo, "carpeta_sdk", falla)
+    assert respaldo.sincronizar() == (0, 0)
+    assert respaldo.reponer() == 0
+
+
+def test_respaldo_usa_la_misma_carpeta_que_el_sdk(tmp_path, monkeypatch):
+    from claude_agent_sdk import list_sessions
+
+    from app.agente import respaldo
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(respaldo, "WORKSPACE", tmp_path / "trabajo")
+    (tmp_path / "trabajo").mkdir()
+    carpeta = respaldo.carpeta_sdk()
+    carpeta.mkdir(parents=True)
+    linea = {"type": "user", "uuid": UID, "sessionId": UID, "timestamp": "2026-12-26T10:00:00Z",
+             "message": {"role": "user", "content": "hola"}}
+    import json
+    (carpeta / f"{UID}.jsonl").write_text(json.dumps(linea) + "\n", encoding="utf-8")
+    assert [s.session_id for s in list_sessions(directory=str(tmp_path / "trabajo"))] == [UID]
+
+
+def test_el_agente_no_puede_tocar_las_copias():
+    from app.agente import respaldo
+
+    with pytest.raises(rutas.RutaNoValida):
+        rutas.para_escritura(str(respaldo.COPIAS / f"{UID}.jsonl"))

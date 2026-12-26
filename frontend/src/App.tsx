@@ -35,6 +35,19 @@ function App() {
     if (baki.conectado) leer<Skill[]>("/skills").then(setSkills);
   }, [baki.conectado]);
 
+  // Soltar un archivo fuera del chat no debe sacarte de BAKI (el navegador lo abriría).
+  useEffect(() => {
+    const evitar = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    };
+    window.addEventListener("dragover", evitar);
+    window.addEventListener("drop", evitar);
+    return () => {
+      window.removeEventListener("dragover", evitar);
+      window.removeEventListener("drop", evitar);
+    };
+  }, []);
+
   // Aviso visible si llega una aprobación mientras miras otra vista.
   const avisoAprobacion = baki.pendientes.length > 0 && vista !== "chat" && vista !== "tareas";
 

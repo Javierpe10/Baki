@@ -57,6 +57,9 @@ def valido(session_id: str) -> bool:
 def listar_conversaciones(limite: int = 60) -> list[dict]:
     from claude_agent_sdk import list_sessions
 
+    from app.agente import respaldo
+
+    respaldo.reponer()
     if not WORKSPACE.is_dir():
         return []
     salida = []
@@ -85,6 +88,7 @@ def mensajes_conversacion(session_id: str) -> dict:
     """Mensajes visibles (texto) y tareas (herramientas usadas) de una conversación."""
     from claude_agent_sdk import get_session_messages
 
+    from app.agente import subidas
     from app.agente.aprobaciones import resumir
     from app.agente.politica import evaluar
     from app.agente.registro import PREFIJO_MCP
@@ -103,7 +107,8 @@ def mensajes_conversacion(session_id: str) -> dict:
             texto = _texto_de(contenido).strip()
             # Los prompts de rutinas y los resultados de herramientas no son mensajes del usuario.
             if texto and not texto.startswith("<"):
-                mensajes.append({"rol": "usuario", "texto": texto})
+                visible, adjuntos = subidas.separar(texto)
+                mensajes.append({"rol": "usuario", "texto": visible, "adjuntos": adjuntos})
         elif m.type == "assistant":
             texto = _texto_de(contenido).strip()
             if texto:
@@ -161,4 +166,7 @@ def renombrar_conversacion(session_id: str, titulo: str) -> str:
     if session_id not in {c["id"] for c in listar_conversaciones(500)}:
         raise FileNotFoundError("Conversación no encontrada.")
     rename_session(session_id, limpio, directory=str(WORKSPACE))
+    from app.agente import respaldo
+
+    respaldo.sincronizar()
     return limpio

@@ -3,16 +3,14 @@
 import asyncio
 import fnmatch
 import os
-import re
 import shutil
-import zipfile
 from pathlib import Path
 
-from app.agente import rutas
+from app.agente import lectores, rutas
 from app.agente.registro import ErrorHerramienta, esquema, herramienta, s
 
 MAX_LECTURA = 2_000_000  # bytes leídos del disco
-MAX_TEXTO = 60_000  # caracteres devueltos a Claude
+MAX_TEXTO = 40_000  # caracteres devueltos a Claude por lectura
 MAX_LISTADO = 300
 MAX_RESULTADOS = 200
 CARPETAS_IGNORADAS = {"node_modules", ".git", "__pycache__", ".venv", "venv", "AppData", "$Recycle.Bin"}
@@ -30,53 +28,44 @@ def _nivel_doble(entrada: dict, config: dict) -> int:
     return 1 if ok else 2
 
 
-def _texto_docx(ruta: Path) -> str:
-    with zipfile.ZipFile(ruta) as z:
-        xml = z.read("word/document.xml").decode("utf-8", errors="replace")
-    xml = re.sub(r"</w:p>", "\n", xml)
-    return re.sub(r"<[^>]+>", "", xml)
-
-
-def _texto_pdf(ruta: Path) -> str:
-    from pypdf import PdfReader
-
-    lector = PdfReader(str(ruta))
-    partes = []
-    for i, pagina in enumerate(lector.pages[:60]):
-        partes.append(f"--- página {i + 1} ---\n{pagina.extract_text() or ''}")
-    return "\n".join(partes)
-
-
-def _leer(ruta: Path) -> str:
-    if not ruta.is_file():
-        raise FileNotFoundError("El archivo no existe.")
-    sufijo = ruta.suffix.lower()
-    if sufijo == ".docx":
-        contenido = _texto_docx(ruta)
-    elif sufijo == ".pdf":
-        contenido = _texto_pdf(ruta)
-    else:
-        if ruta.stat().st_size > MAX_LECTURA:
-            raise ErrorHerramienta("El archivo es demasiado grande para leerlo entero (más de 2 MB).")
-        datos = ruta.read_bytes()
-        if b"\x00" in datos[:4096]:
-            raise ErrorHerramienta("Es un archivo binario; no se puede leer como texto.")
-        contenido = datos.decode("utf-8", errors="replace")
-    if len(contenido) > MAX_TEXTO:
-        contenido = contenido[:MAX_TEXTO] + "\n…[recortado]"
-    return contenido
-
-
 @herramienta(
     "leer_archivo",
-    "Lee un archivo de texto, código, .docx o .pdf y devuelve su contenido. Ruta absoluta.",
-    esquema({"ruta": s("Ruta absoluta del archivo")}, ["ruta"]),
+    "Lee un archivo y devuelve su contenido. Admite texto y código, Word, Excel y PowerPoint (también antiguos), "
+    "PDF (también escaneado), OpenDocument, RTF, EPUB, correos .eml y .msg, cuadernos .ipynb, bases SQLite, "
+    "imágenes (las ves directamente) y comprimidos ZIP, RAR, 7z o TAR (lista su contenido). Los largos llegan por "
+    "tramos: repite la llamada con el «desde» que se indique hasta tener todo lo que necesitas.",
+    {
+        "type": "object",
+        "properties": {
+            "ruta": s("Ruta absoluta del archivo"),
+            "desde": {"type": "integer", "description": "Punto desde el que seguir, si una lectura anterior lo indicó"},
+            "dentro": s("Nombre exacto de algo contenido en el archivo: un archivo de un comprimido, un adjunto "
+                        "de un correo, o una imagen de un documento que aparezca como [imagen: nombre]"),
+            "vista": {"type": "boolean", "description": "true para ver las páginas de un PDF, Word o PowerPoint tal como "
+                      "se imprimen: tablas complejas, gráficos, firmas o diseño"},
+            "zona": s("Ampliar una parte de una imagen o de una página: «x1,y1,x2,y2» en porcentaje desde arriba a la "
+                      "izquierda; «0,0,50,50» es el cuarto superior izquierdo. En documentos, «desde» es página-1"),
+        },
+        "required": ["ruta"],
+        "additionalProperties": False,
+    },
     nivel=_nivel_lectura("ruta"),
-    resumen=lambda e: f"Leer el archivo {e.get('ruta')}",
+    resumen=lambda e: f"Leer el archivo {e.get('ruta')}" + (f" → {e['dentro']}" if e.get("dentro") else ""),
 )
 async def leer_archivo(args):
     ruta = rutas.normalizar(args["ruta"])
-    return {"ruta": str(ruta), "contenido": await asyncio.to_thread(_leer, ruta)}
+    if not ruta.is_file():
+        raise FileNotFoundError("El archivo no existe.")
+    try:
+        r = await asyncio.to_thread(
+            lectores.leer, ruta, int(args.get("desde") or 0), args.get("dentro") or "", MAX_TEXTO,
+            bool(args.get("vista")), (args.get("zona") or "").replace(" ", ""),
+        )
+    except lectores.NoLegible as exc:
+        raise ErrorHerramienta(str(exc)) from exc
+    seguir = f"\n\n[Queda contenido. Para seguir: desde={r['siguiente']}]" if r["siguiente"] is not None else ""
+    bloques = [{"type": "text", "text": f"Archivo: {ruta}\n\n{r['texto']}{seguir}"}]
+    return {"content": bloques + [lectores.bloque_imagen(i) for i in r["imagenes"]]}
 
 
 @herramienta(

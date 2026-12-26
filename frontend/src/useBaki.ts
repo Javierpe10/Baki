@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  WS_URL, cambiarConfig, enviarPost, leer, obtenerEstado,
-  type Estado, type Mensaje, type Solicitud, type Tarea, type Uso,
+  WS_URL, cambiarConfig, enviarPost, leer, obtenerEstado, subirArchivo,
+  type Adjunto, type Estado, type Mensaje, type Solicitud, type Tarea, type Uso,
 } from "./lib/api";
 import { Hablante, Oyente, cortarFrases } from "./lib/voz";
 
@@ -16,9 +16,11 @@ const RE_NO = /^(no|cancela|cancelar|rechaza|rechazar|nada|mejor no)\b/;
 
 let siguienteId = 1;
 const nuevoId = () => siguienteId++;
+const MAX_ADJUNTOS = 20;
+const MAX_BYTES = 500_000_000;
 const hora = () => new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 
-type Conversacion = { id: string; mensajes: { rol: "usuario" | "baki"; texto: string }[]; tareas: Tarea[] };
+type Conversacion = { id: string; mensajes: { rol: "usuario" | "baki"; texto: string; adjuntos?: string[] }[]; tareas: Tarea[] };
 
 export function useBaki() {
   const [conectado, setConectado] = useState(false);
@@ -35,6 +37,7 @@ export function useBaki() {
   const [uso, setUso] = useState<Uso | null>(null);
   const [conversacionId, setConversacionId] = useState<string | null>(null);
   const [borrador, setBorrador] = useState("");
+  const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
 
   const ws = useRef<WebSocket | null>(null);
   const hablante = useRef(new Hablante());
@@ -47,6 +50,7 @@ export function useBaki() {
   const manosLibresRef = useRef(false);
   const vozActivaRef = useRef(true);
   const trabajandoRef = useRef(false);
+  const adjuntosRef = useRef<Adjunto[]>([]);
   // Solo habla la ventana que el backend designa (la última que usaste)…
   const ventanaHabla = useRef(true);
   // …y solo si la orden se dio por voz. Escribiendo, BAKI responde en silencio.
@@ -97,7 +101,7 @@ export function useBaki() {
     }
     const c = await leer<Conversacion>(`/conversaciones/${id}`);
     if (!c) return;
-    setMensajes(c.mensajes.map((m) => ({ id: nuevoId(), rol: m.rol, texto: m.texto })));
+    setMensajes(c.mensajes.map((m) => ({ id: nuevoId(), rol: m.rol, texto: m.texto, adjuntos: m.adjuntos })));
     setTareas(c.tareas);
   }, []);
 
@@ -244,18 +248,60 @@ export function useBaki() {
     return false;
   }, []);
 
+  // La referencia se actualiza a la vez que el estado: así una orden por voz ve siempre los adjuntos actuales.
+  const cambiarAdjuntos = useCallback((f: (a: Adjunto[]) => Adjunto[]) => {
+    adjuntosRef.current = f(adjuntosRef.current);
+    setAdjuntos(adjuntosRef.current);
+  }, []);
+
+  const adjuntar = useCallback((archivos: File[]) => {
+    const hueco = MAX_ADJUNTOS - adjuntosRef.current.length;
+    if (archivos.length > hueco) anadirSistema(`Puedes adjuntar hasta ${MAX_ADJUNTOS} archivos por mensaje.`);
+    for (const archivo of archivos.slice(0, hueco)) {
+      const id = nuevoId();
+      const base = { id, nombre: archivo.name || "pegado.png", bytes: archivo.size };
+      if (archivo.size > MAX_BYTES) {
+        cambiarAdjuntos((a) => [...a, { ...base, estado: "error", error: "Supera el máximo de 500 MB." }]);
+        continue;
+      }
+      cambiarAdjuntos((a) => [...a, { ...base, estado: "subiendo" }]);
+      void subirArchivo(archivo).then((r) => {
+        if ("error" in r) {
+          cambiarAdjuntos((a) => a.map((x) => (x.id === id ? { ...x, estado: "error", error: r.error } : x)));
+        } else if (adjuntosRef.current.some((x) => x.id === id)) {
+          cambiarAdjuntos((a) => a.map((x) => (x.id === id ? { ...x, estado: "listo", ruta: r.ruta, nombre: r.nombre } : x)));
+        } else {
+          // Lo quitaste mientras subía.
+          void enviarPost("/subir/quitar", { ruta: r.ruta });
+        }
+      });
+    }
+  }, [anadirSistema, cambiarAdjuntos]);
+
+  const quitarAdjunto = useCallback((id: number) => {
+    const ruta = adjuntosRef.current.find((x) => x.id === id)?.ruta;
+    cambiarAdjuntos((a) => a.filter((x) => x.id !== id));
+    if (ruta) void enviarPost("/subir/quitar", { ruta });
+  }, [cambiarAdjuntos]);
+
   const enviar = useCallback((t: string, porVoz = false) => {
     const limpio = t.trim();
-    if (!limpio) return false;
+    const listos = adjuntosRef.current.filter((a) => a.estado === "listo");
+    if (!limpio && !listos.length) return false;
+    if (adjuntosRef.current.some((a) => a.estado === "subiendo")) {
+      anadirSistema("Espera a que terminen de subir los archivos y envíalo de nuevo.");
+      return false;
+    }
     hablante.current.detener();
     ordenPorVoz.current = porVoz;
-    if (!enviarWs({ type: "mensaje", texto: limpio })) {
+    if (!enviarWs({ type: "mensaje", texto: limpio, adjuntos: listos.map((a) => a.ruta) })) {
       anadirSistema("Sin conexión con el backend de BAKI. Pulsa el icono BAKI del escritorio para arrancarlo.");
       return false;
     }
-    setMensajes((m) => [...m, { id: nuevoId(), rol: "usuario", texto: limpio }]);
+    setMensajes((m) => [...m, { id: nuevoId(), rol: "usuario", texto: limpio, adjuntos: listos.map((a) => a.nombre) }]);
+    cambiarAdjuntos(() => []);
     return true;
-  }, [anadirSistema, enviarWs]);
+  }, [anadirSistema, cambiarAdjuntos, enviarWs]);
 
   const responder = useCallback((id: string, aprobar: boolean, todoElGrupo = false) => {
     enviarWs({ type: aprobar ? "aprobar" : "rechazar", id, grupo: todoElGrupo });
@@ -391,8 +437,8 @@ export function useBaki() {
 
   return {
     conectado, estado, mensajes, tareas, pendientes, trabajando, manosLibres, microActivo, parcial,
-    hablando, vozActiva, uso, conversacionId, borrador,
-    setBorrador, setVozActiva, enviar, responder, detenerTodo, nuevaConversacion, abrirConversacion,
+    hablando, vozActiva, uso, conversacionId, borrador, adjuntos,
+    adjuntar, quitarAdjunto, setBorrador, setVozActiva, enviar, responder, detenerTodo, nuevaConversacion, abrirConversacion,
     elegirModelo, alternarManosLibres, pulsarMicro, recargarUso,
   };
 }

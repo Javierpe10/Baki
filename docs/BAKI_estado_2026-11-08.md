@@ -21,8 +21,10 @@ Claude Agent SDK (Python)**, que encadena herramientas y conserva tu política d
 | Respuesta hablada solo si la orden fue por voz | Probado | Orden escrita: sin voz |
 | Compositor multilínea (Mayús+Intro, listas automáticas, cursor conservado) | Probado (listas) / Implementado (cursor al cambiar de ventana) | |
 | Cambiar entre conversaciones anteriores | Implementado | Endpoint probado; usa el historial del SDK |
-| Tests | **154 passed, 1 skipped** (8 nov, tarde) | |
+| Tests | **201 passed, 1 skipped** (26 dic) | |
 | Conversación persistente (se reanuda tras reiniciar) | Implementado | `backend/data/sesion.json` |
+| Adjuntar archivos en el chat (botón, arrastrar, pegar) y leerlos: texto, Office nuevo y antiguo, PDF y escaneados, correos, imágenes, comprimidos… | Probado | Pruebas reales en BAKI con 9 archivos, y el lector pasado por 180 archivos propios sin fallos. Máximo 500 MB por subida y 100 MB para leer. `.msg` y `.rar` están implementados pero sin probar con un archivo real. Audio y vídeo quedan fuera |
+| Copia propia de las conversaciones (Claude Code borra las que llevan 30 días sin usarse) | Probado | `respaldo.py`. Prueba real: se apartó una conversación y BAKI la repuso idéntica. No protege de un fallo del disco |
 | Archivos: leer (txt, código, docx, pdf), listar, buscar, crear, editar, sobrescribir con copia, mover, copiar, papelera | Probado (unit + real) | |
 | PowerShell, abrir apps/webs/archivos, portapapeles, info del sistema | Implementado | PowerShell siempre con aprobación |
 | Scraping `leer_web` con protección SSRF | Probado | Tests SSRF + prueba real |

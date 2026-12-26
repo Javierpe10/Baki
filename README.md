@@ -15,7 +15,7 @@
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.162-009688?logo=fastapi&logoColor=white">
   <img alt="Claude Agent SDK" src="https://img.shields.io/badge/Claude_Agent_SDK-0.2-D97757">
   <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-160_passing-3DDC97">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-201_passing-3DDC97">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-11-0078D4?logo=windows&logoColor=white">
 </p>
 
@@ -32,13 +32,13 @@ You talk to it ("Baki, what's on my calendar today?") or type to it. It chains r
 | Area | What it does |
 |---|---|
 | 🗣️ **Voice** | Hands-free with a wake word ("Baki, …"), voice interruption, echo filter, spoken approval ("yes", "yes to all", "no"). Only answers out loud if the request was spoken. Browser voice, ElevenLabs or a local TTS server. |
-| 📁 **Files & system** | Read (text, code, Word, PDF), search, create, edit with backup, move, send to the recycle bin, open apps and websites, PowerShell, clipboard. |
+| 📁 **Files & system** | Attach files to the chat (button, drag and drop, paste). Read text, code, Office files (old formats too), PDF (scanned too), emails, images and archives (ZIP, RAR, 7z); search, create, edit with backup, move, send to the recycle bin, open apps and websites, PowerShell, clipboard. |
 | 🌐 **Web** | Web search and data extraction from pages (emails, phone numbers, links) with SSRF protection. |
 | ✉️ **Google Workspace** | Gmail (search, read, drafts, send, trash) and Google Calendar (view, create, edit, delete) through your own OAuth. |
 | 📇 **GoHighLevel CRM** | Contacts, opportunities, conversations (SMS, email, Instagram, WhatsApp), social media posting and full API access. |
 | ⚙️ **n8n** | Designs, creates, tests (via webhook), debugs and activates automations and AI agents in n8n. |
 | 👨‍💻 **Programmer** | A Claude Code subagent confined to one project folder: writes code and tests, runs commands with approval and reviews its own work. |
-| 🧠 **Memory** | Long-term memory in an Obsidian vault. Conversations resume after a restart and can be opened and renamed. |
+| 🧠 **Memory** | Long-term memory in an Obsidian vault. Conversations resume after a restart, can be opened and renamed, and are backed up locally so Claude Code's automatic cleanup cannot remove them. |
 | ⏰ **Routines** | Scheduled tasks (for example, a daily email and calendar digest) in read-only mode, with a report when finished. |
 | 🧩 **Skills** | 25 workflow skills: new project, idea refinement, plan interrogation (grill me), specification, planning, TDD, security, debugging, business agents, n8n, lead capture (owner, email and phone from Spanish-language sites into the CRM), plus a business-validation pack (board, competitors, simulated customer panel, pricing, offer, numbers and business plan). |
 
@@ -131,7 +131,7 @@ BAKI/
 │   │   ├── integraciones/       # only layer with access to secrets
 │   │   └── secrets_store.py / secrets_cli.py
 │   ├── data/plugin_baki/skills/ # skills BAKI uses at runtime
-│   └── tests/                   # 160 tests
+│   └── tests/                   # 201 tests
 ├── frontend/src/                # useBaki.ts (logic) + components/ (interface)
 ├── n8n/docker-compose.yml       # local n8n, reachable only from 127.0.0.1
 ├── docs/                        # secrets design, status and connection guide (Spanish)

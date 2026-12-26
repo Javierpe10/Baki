@@ -18,6 +18,7 @@ export const IcoSkills = (p: P) => <Base {...p}><path d="M12 3 4 7v6c0 4.4 3.4 7
 export const IcoConector = (p: P) => <Base {...p}><path d="M9 7V3M15 7V3" /><rect x="6" y="7" width="12" height="6" rx="2" /><path d="M12 13v3a4 4 0 0 1-4 4H6" /></Base>;
 export const IcoMicro = (p: P) => <Base {...p}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></Base>;
 export const IcoEnviar = (p: P) => <Base {...p}><path d="M5 12h14M13 6l6 6-6 6" /></Base>;
+export const IcoClip = (p: P) => <Base {...p}><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7L9.3 17a1.7 1.7 0 0 1-2.4-2.4L14.5 7" /></Base>;
 export const IcoParar = (p: P) => <Base {...p}><rect x="6" y="6" width="12" height="12" rx="2" /></Base>;
 export const IcoAltavoz = (p: P) => <Base {...p}><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M17 9a4 4 0 0 1 0 6" /></Base>;
 export const IcoMudo = (p: P) => <Base {...p}><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="m17 9 4 6M21 9l-4 6" /></Base>;

@@ -18,8 +18,10 @@ from app.tool_executor import ToolExecutor
 
 @asynccontextmanager
 async def lifespan(_app):
+    from app.agente import respaldo
     from app.agente.sesion import planificador
 
+    await asyncio.to_thread(respaldo.sincronizar)
     tarea = asyncio.create_task(planificador(difundir))
     yield
     tarea.cancel()
@@ -408,7 +410,14 @@ async def websocket_agente(ws: WebSocket):
             if tipo in ("mensaje", "aprobar", "rechazar", "interrumpir", "nueva_conversacion"):
                 cliente_voz = ws
             if tipo == "mensaje":
+                from app.agente import subidas
+
                 texto = str(datos.get("texto", "")).strip()[:20000]
+                try:
+                    texto = subidas.componer(texto, datos.get("adjuntos"))
+                except (ValueError, OSError) as error:
+                    await ws.send_json({"type": "error", "texto": str(error)})
+                    continue
                 if texto:
                     t = asyncio.create_task(agente.preguntar(texto))
                     tareas.add(t)
@@ -466,7 +475,7 @@ class ConfigRequest(BaseModel):
     esfuerzo: str | None = None
 
 
-MODELOS_PERMITIDOS = {"claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-1"}
+MODELOS_PERMITIDOS = {"claude-sonnet-5-5", "claude-opus-5-6", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-1"}
 ESFUERZOS_PERMITIDOS = {"low", "medium", "high", "xhigh", "max"}
 
 
@@ -540,6 +549,54 @@ def renombrar_conversacion(session_id: str, request: RenombrarRequest):
         raise HTTPException(status_code=400, detail=str(error))
     except FileNotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error))
+
+
+# --------------------------------------------------
+# ARCHIVOS ADJUNTOS
+# --------------------------------------------------
+
+@app.post("/subir", dependencies=[Depends(require_action_header)])
+async def subir(request: Request, nombre: str):
+    """Guarda el cuerpo de la petición tal cual, por trozos, sin cargarlo en memoria."""
+    from app.agente import subidas
+
+    demasiado = HTTPException(
+        status_code=413, detail=f"El archivo supera el máximo de {subidas.MAX_SUBIDA // 1_000_000} MB."
+    )
+    declarado = request.headers.get("content-length", "")
+    if declarado.isdigit() and int(declarado) > subidas.MAX_SUBIDA:
+        raise demasiado
+    final, temporal = await asyncio.to_thread(subidas.reservar, nombre)
+    recibido = 0
+    try:
+        with temporal.open("wb") as f:
+            async for trozo in request.stream():
+                recibido += len(trozo)
+                if recibido > subidas.MAX_SUBIDA:
+                    raise demasiado
+                f.write(trozo)
+        temporal.rename(final)
+    finally:
+        temporal.unlink(missing_ok=True)
+    return {"ruta": str(final), "nombre": final.name, "bytes": recibido}
+
+
+class QuitarAdjuntoRequest(BaseModel):
+    ruta: str
+
+
+@app.post("/subir/quitar", dependencies=[Depends(require_action_header)])
+def quitar_adjunto(request: QuitarAdjuntoRequest):
+    """Un adjunto descartado antes de enviarlo va a la Papelera."""
+    from send2trash import send2trash
+
+    from app.agente import subidas
+
+    try:
+        send2trash(str(subidas.validar(request.ruta)))
+    except (ValueError, OSError) as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return {"ok": True}
 
 
 @app.get("/uso", dependencies=[Depends(require_action_header)])

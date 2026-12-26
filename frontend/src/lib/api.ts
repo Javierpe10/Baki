@@ -45,7 +45,26 @@ export async function cambiarConfig(cambios: { modelo?: string; esfuerzo?: strin
   });
 }
 
-export type Mensaje = { id: number; rol: "usuario" | "baki" | "sistema"; texto: string };
+export type Mensaje = { id: number; rol: "usuario" | "baki" | "sistema"; texto: string; adjuntos?: string[] };
+
+export type Adjunto = { id: number; nombre: string; bytes: number; estado: "subiendo" | "listo" | "error"; ruta?: string; error?: string };
+
+/** Sube un archivo al backend, que lo guarda en Documentos\\BAKI\\Subidos. */
+export async function subirArchivo(archivo: File): Promise<{ ruta: string; nombre: string } | { error: string }> {
+  try {
+    const r = await fetch(`${API}/subir?nombre=${encodeURIComponent(archivo.name || "pegado.png")}`, {
+      method: "POST",
+      headers: { ...ACTION_HEADERS, "Content-Type": "application/octet-stream" },
+      body: archivo,
+    });
+    if (r.ok) return await r.json();
+    const detalle = await r.json().catch(() => null);
+    return { error: typeof detalle?.detail === "string" ? detalle.detail : "No se pudo subir." };
+  } catch {
+    // También ocurre al arrastrar una carpeta: el navegador no puede leerla como archivo.
+    return { error: "No se pudo subir. Si es una carpeta, comprímela en ZIP." };
+  }
+}
 
 export type Tarea = {
   id: string;

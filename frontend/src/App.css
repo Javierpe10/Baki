@@ -381,3 +381,23 @@ em.manual { color: var(--ambar); background: rgba(255, 191, 71, 0.12); }
 .lista-conversaciones .fila-conversacion .boton-icono { width: auto; flex: none; justify-content: center; padding: 0 12px; }
 .lista-conversaciones .fila-conversacion .abrir { width: auto; flex: 1 1 auto; min-width: 0; }
 .lista-conversaciones .fila-editando button { width: auto; flex: none; }
+
+/* ---- Archivos adjuntos ---- */
+.chat { position: relative; }
+.adjuntos { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; max-height: 120px; overflow-y: auto; }
+.mensaje .adjuntos { margin: 8px 0 0; max-height: none; }
+.adjunto {
+  display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; padding: 4px 9px;
+  border: 1px solid var(--borde-fuerte); border-radius: 8px; background: rgba(79, 214, 255, 0.08); font-size: 0.82rem;
+}
+.adjunto-nombre { min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adjunto small { color: var(--tenue); }
+.adjunto button { padding: 0 5px; border: none; background: transparent; color: var(--tenue); font-size: 1rem; line-height: 1.2; }
+.adjunto button:hover { color: var(--texto); }
+.adjunto.subiendo { opacity: 0.65; }
+.adjunto.error { border-color: var(--rojo); }
+.adjunto.error small { color: var(--rojo); }
+.soltar {
+  position: absolute; inset: 8px; z-index: 5; display: grid; place-content: center; pointer-events: none;
+  border: 2px dashed var(--cian); border-radius: 12px; background: rgba(2, 8, 18, 0.85); color: var(--cian); font-size: 1.05rem;
+}

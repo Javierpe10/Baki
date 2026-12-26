@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import type { Baki } from "../useBaki";
-import { IcoEnviar, IcoMicro, IcoParar } from "./Iconos";
+import { IcoClip, IcoEnviar, IcoMicro, IcoParar } from "./Iconos";
 import { Markdown } from "./Markdown";
 
 const MODELOS = [
   { id: "claude-sonnet-5-5", nombre: "Sonnet 5.5" },
+  { id: "claude-opus-5-6", nombre: "Opus 5.6" },
   { id: "claude-opus-5-5", nombre: "Opus 5.5" },
   { id: "claude-haiku-5-5", nombre: "Haiku 5.5" },
 ];
@@ -35,8 +36,15 @@ function saltoDeLinea(valor: string, inicio: number, fin: number): { valor: stri
   return { valor: antes + insertado + despues, cursor: inicio + insertado.length };
 }
 
+function tamano(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`;
+  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`;
+  return `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB`;
+}
+
 function Compositor({ baki }: { baki: Baki }) {
   const area = useRef<HTMLTextAreaElement | null>(null);
+  const selector = useRef<HTMLInputElement | null>(null);
   const seleccion = useRef<{ inicio: number; fin: number; scroll: number; enfocado: boolean }>({
     inicio: 0, fin: 0, scroll: 0, enfocado: false,
   });
@@ -87,12 +95,36 @@ function Compositor({ baki }: { baki: Baki }) {
   return (
     <div className="compositor">
       {baki.parcial && baki.microActivo && <div className="transcripcion">🎙 {baki.parcial}</div>}
+      {baki.adjuntos.length > 0 && (
+        <ul className="adjuntos">
+          {baki.adjuntos.map((a) => (
+            <li key={a.id} className={`adjunto ${a.estado}`} title={a.error ?? a.nombre}>
+              <span className="adjunto-nombre">{a.nombre}</span>
+              <small>{a.estado === "subiendo" ? "subiendo…" : a.estado === "error" ? a.error : tamano(a.bytes)}</small>
+              <button onClick={() => baki.quitarAdjunto(a.id)} aria-label={`Quitar ${a.nombre}`}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input ref={selector} type="file" multiple hidden
+        onChange={(e) => {
+          baki.adjuntar(Array.from(e.target.files ?? []));
+          e.target.value = "";
+          area.current?.focus();
+        }} />
       <textarea
         ref={area}
         rows={1}
         value={baki.borrador}
         placeholder={baki.manosLibres ? "Escuchando… di «Baki» y tu orden, o escribe aquí" : "Escribe una orden para BAKI   (Mayús + Intro para nueva línea)"}
         onChange={(e) => baki.setBorrador(e.target.value)}
+        onPaste={(e) => {
+          // Al copiar celdas de Excel llegan texto e imagen: en ese caso interesa el texto.
+          const archivos = Array.from(e.clipboardData.files);
+          if (!archivos.length || e.clipboardData.types.includes("text/plain")) return;
+          e.preventDefault();
+          baki.adjuntar(archivos);
+        }}
         onSelect={() => guardarSeleccion(true)}
         onBlur={() => guardarSeleccion(document.hasFocus() ? false : true)}
         onKeyDown={(e) => {
@@ -118,9 +150,11 @@ function Compositor({ baki }: { baki: Baki }) {
           {baki.trabajando && (
             <button className="boton-icono peligro" onClick={baki.detenerTodo} title="Detener"><IcoParar /></button>
           )}
+          <button className="boton-icono" onClick={() => selector.current?.click()}
+            title="Adjuntar archivos (también puedes arrastrarlos o pegarlos)" aria-label="Adjuntar archivos"><IcoClip /></button>
           <button className={`boton-icono ${baki.microActivo && !baki.manosLibres ? "activo" : ""}`}
             onClick={baki.pulsarMicro} disabled={baki.manosLibres} title="Dictar una orden"><IcoMicro /></button>
-          <button className="boton-enviar" onClick={enviar} disabled={!baki.borrador.trim()} title="Enviar"><IcoEnviar /></button>
+          <button className="boton-enviar" onClick={enviar} disabled={baki.adjuntos.some((a) => a.estado === "subiendo") || (!baki.borrador.trim() && !baki.adjuntos.some((a) => a.estado === "listo"))} title="Enviar"><IcoEnviar /></button>
         </div>
       </div>
     </div>
@@ -157,8 +191,20 @@ export function Chat({ baki }: { baki: Baki }) {
     }
   }, [baki.mensajes, baki.pendientes]);
 
+  const [arrastrando, setArrastrando] = useState(false);
+  const traeArchivos = (e: DragEvent) => e.dataTransfer.types.includes("Files");
+
   return (
-    <section className="chat panel">
+    <section className="chat panel"
+      onDragOver={(e) => { if (traeArchivos(e)) { e.preventDefault(); setArrastrando(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastrando(false); }}
+      onDrop={(e) => {
+        if (!traeArchivos(e)) return;
+        e.preventDefault();
+        setArrastrando(false);
+        baki.adjuntar(Array.from(e.dataTransfer.files));
+      }}>
+      {arrastrando && <div className="soltar">Suelta aquí los archivos para BAKI</div>}
       <div className="chat-mensajes" ref={contenedor}>
         {baki.mensajes.length === 0 && (
           <div className="chat-vacio">
@@ -174,7 +220,12 @@ export function Chat({ baki }: { baki: Baki }) {
         {baki.mensajes.map((m) => (
           <article key={m.id} className={`mensaje ${m.rol}`}>
             <span className="autor">{m.rol === "usuario" ? "TÚ" : m.rol === "baki" ? "BAKI" : "SISTEMA"}</span>
-            {m.rol === "baki" ? (m.texto ? <Markdown texto={m.texto} /> : <p className="escribiendo">● ● ●</p>) : <p>{m.texto}</p>}
+            {m.rol === "baki" ? (m.texto ? <Markdown texto={m.texto} /> : <p className="escribiendo">● ● ●</p>) : m.texto && <p>{m.texto}</p>}
+            {m.adjuntos && m.adjuntos.length > 0 && (
+              <ul className="adjuntos">
+                {m.adjuntos.map((n, i) => <li key={i} className="adjunto" title={n}><IcoClip tam={13} /><span className="adjunto-nombre">{n}</span></li>)}
+              </ul>
+            )}
           </article>
         ))}
         {baki.pendientes.map((p) => (
